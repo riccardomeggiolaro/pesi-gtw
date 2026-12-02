@@ -2,6 +2,12 @@
     "settings_machine": {
         "name_serial": "",
         "baudrate": 9600,
+        "connection_type": "serial",
+        "tcp": {
+            "ip": "",
+            "port": 0,
+            "timeout": 1
+        },
         "license_plate_required": false,
         "options_divisions": [
             1,
