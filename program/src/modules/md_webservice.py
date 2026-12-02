@@ -12,7 +12,7 @@ import lb_utility
 from lb_tool import *
 from fastapi.middleware.cors import CORSMiddleware
 import asyncio
-import serial
+import lb_connection
 import md_pesa_dini
 import pandas as pd
 import sqlite3
@@ -700,19 +700,20 @@ def mainprg():
 			authorizated = lb_tool.IsAuthorizated(setup_nameserial.token)
 			if authorizated:
 				name = setup_nameserial.name_serial or ""
-				if name:
-					try:
-						os.system("chmod 777 " + name)
-						lb_config.seriale = serial.Serial(name, 9600, timeout=0.5)
-					except Exception as e:
-						return {"status_code": 500, "message": str(e)}
-				else:
-					try:
-						if lb_config.seriale and hasattr(lb_config.seriale, "close"):
-							lb_config.seriale.close()
-					except:
-						pass
-					lb_config.seriale = ""
+				conn_type, _ = lb_connection.get_settings()
+				if conn_type == lb_connection.CONNECTION_SERIAL:
+					if name:
+						try:
+							os.system("chmod 777 " + name)
+							baudrate = lb_config.setup["settings_machine"].get("baudrate", 9600)
+							conn = lb_connection.SerialConnection(name, baudrate, 0.5)
+							conn.open()
+							lb_connection.close_current()
+							lb_config.seriale = conn
+						except Exception as e:
+							return {"status_code": 500, "message": str(e)}
+					else:
+						lb_connection.close_current()
 				lb_config.setup["settings_machine"]["name_serial"] = name
 				if lb_tool.Save(lb_config.path_setup, lb_config.setup):
 					lb_config.nome_seriale = name
@@ -720,8 +721,55 @@ def mainprg():
 			else:
 				message = HTTPException(status_code=404, detail="NOT AUTHORIZATION")
 		except:
-			message = HTTPException(status_code=400, details="SYNTAX ERROR")
+			message = HTTPException(status_code=400, detail="SYNTAX ERROR")
 		return message
+
+	# function to get the weigher connection (serial / tcp)
+	@app.get("/setup/connection")
+	async def GetConnection():
+		conn_type, tcp = lb_connection.get_settings()
+		conn = lb_config.seriale
+		return {
+			"connection_type": conn_type,
+			"name_serial": lb_config.nome_seriale,
+			"baudrate": lb_config.setup["settings_machine"].get("baudrate", 9600),
+			"tcp": tcp,
+			"connected": bool(conn) and hasattr(conn, "is_open") and conn.is_open()
+		}
+
+	# function to set the weigher connection (serial / tcp)
+	@app.post("/setup/connection")
+	async def SetConnection(setup_connection: lb_tool.setup_connection):
+		try:
+			if not lb_tool.IsAuthorizated(setup_connection.token):
+				return HTTPException(status_code=404, detail="NOT AUTHORIZATION")
+			conn_type = (setup_connection.connection_type or "").lower()
+			if conn_type not in lb_connection.CONNECTION_TYPES:
+				return {"status_code": 400, "message": "Tipo connessione non valido (serial | tcp)"}
+			sm = lb_config.setup["settings_machine"]
+			if conn_type == lb_connection.CONNECTION_TCP:
+				ip = (setup_connection.ip or "").strip()
+				port = setup_connection.port or 0
+				timeout = setup_connection.timeout or 1
+				if not ip:
+					return {"status_code": 400, "message": "Indirizzo IP obbligatorio"}
+				if port < 1 or port > 65535:
+					return {"status_code": 400, "message": "Porta non valida (1-65535)"}
+				if timeout <= 0:
+					return {"status_code": 400, "message": "Timeout deve essere maggiore di 0"}
+				sm["tcp"] = {"ip": ip, "port": port, "timeout": timeout}
+			sm["connection_type"] = conn_type
+			if not lb_tool.Save(lb_config.path_setup, lb_config.setup):
+				return {"status_code": 500, "message": "Errore nel salvataggio"}
+			try:
+				if conn_type == lb_connection.CONNECTION_SERIAL and lb_config.nome_seriale:
+					os.system("chmod 777 " + lb_config.nome_seriale)
+				conn = await asyncio.to_thread(lb_connection.open_from_setup)
+				return {"status_code": 200, "message": "Connessione salvata: " + conn.describe() + " collegata"}
+			except Exception as e:
+				return {"status_code": 200, "message": "Connessione salvata, pesa non raggiungibile: " + str(e)}
+		except Exception:
+			return HTTPException(status_code=400, detail="SYNTAX ERROR")
 
 	# function to set if license plate is required
 	@app.get("/setup/licenseplaterequired/{condition}/{token}")

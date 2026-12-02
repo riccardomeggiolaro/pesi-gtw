@@ -43,6 +43,13 @@ class setup_nameserial(BaseModel):
 	token: str
 	name_serial: Union[str, None] = ""
 
+class setup_connection(BaseModel):
+	token: str
+	connection_type: str = "serial"
+	ip: Union[str, None] = ""
+	port: Union[int, None] = 0
+	timeout: Union[float, None] = 1
+
 class use_rename(BaseModel):
     use: Union[bool, None] = None
     rename: Union[str, None] = None

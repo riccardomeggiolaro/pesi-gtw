@@ -169,6 +169,7 @@ window.onload = function(){
 			}
 			maxWeight.placeholder = response.message.max_weigth
 			nameSerial.placeholder = response.message.name_serial
+			LoadConnection()
 			baudrate.placeholder = response.message.baudrate
 		})
 		body.classList.remove("displayNone")
@@ -538,6 +539,60 @@ function SaveBaudrate(){
 	}else{
 		alert("Necessario inserire valore")
 	}
+}
+
+let connectionType = document.getElementById("connectionType")
+let tcpIp = document.getElementById("tcpIp")
+let tcpPort = document.getElementById("tcpPort")
+let tcpTimeout = document.getElementById("tcpTimeout")
+let connectionStatus = document.getElementById("connectionStatus")
+
+function ToggleConnectionFields(){
+	let isTcp = connectionType.value == "tcp"
+	document.getElementById("tcpFields").classList.toggle("displayNone", !isTcp)
+	document.getElementById("serialFields").classList.toggle("displayNone", isTcp)
+}
+
+function LoadConnection(){
+	fetch('http://'+hostname+':8000/setup/connection')
+	.then(response => response.json())
+	.then(response => {
+		connectionType.value = response.connection_type
+		tcpIp.value = response.tcp.ip || ""
+		tcpPort.value = response.tcp.port || ""
+		tcpTimeout.value = response.tcp.timeout || 1
+		connectionStatus.textContent = response.connected ? "Collegata" : "Non collegata"
+		ToggleConnectionFields()
+	})
+}
+
+function SaveConnection(){
+	let body = {
+		"token": token,
+		"connection_type": connectionType.value
+	}
+	if(connectionType.value == "tcp"){
+		if(tcpIp.value.trim() == "" || tcpPort.value == ""){
+			alert("Inserire indirizzo IP e porta")
+			return
+		}
+		body.ip = tcpIp.value.trim()
+		body.port = parseInt(tcpPort.value)
+		body.timeout = parseFloat(tcpTimeout.value || "1")
+	}
+	fetch('http://'+hostname+':8000/setup/connection', {
+		method: 'POST',
+		headers: {
+			'Accept': 'application/json',
+			'Content-Type': 'application/json'
+		},
+		body: JSON.stringify(body)
+	})
+	.then(response => response.json())
+	.then(response => {
+		alert(response.message || "Problema nel salvataggio della connessione")
+		LoadConnection()
+	})
 }
 
 function SetNameSerial(){

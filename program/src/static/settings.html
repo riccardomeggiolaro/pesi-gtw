@@ -238,6 +238,33 @@
 			</div>
 		  <hr>
 		  <hr>
+		  <label for="connectionType">Tipo connessione pesa</label>
+			<div class="mb-3" style="width: 200px">
+			  <select class="custom-select form-select" id="connectionType" onchange="ToggleConnectionFields()">
+				<option value="serial">Seriale</option>
+				<option value="tcp">TCP/IP</option>
+			  </select>
+			</div>
+		  <div id="tcpFields" class="displayNone">
+			<label for="tcpIp">Indirizzo IP</label>
+			<div class="mb-3" style="width: 200px">
+			  <input type="text" class="form-control" placeholder="192.168.1.100" id="tcpIp">
+			</div>
+			<label for="tcpPort">Porta</label>
+			<div class="mb-3" style="width: 200px">
+			  <input type="number" min="1" max="65535" class="form-control" placeholder="Porta" id="tcpPort">
+			</div>
+			<label for="tcpTimeout">Timeout (secondi)</label>
+			<div class="mb-3" style="width: 200px">
+			  <input type="number" min="0.1" step="0.1" class="form-control" placeholder="1" id="tcpTimeout">
+			</div>
+		  </div>
+			<div class="mb-3">
+			  <button class="btn btn-primary btn-outline" type="button" onclick="SaveConnection()">Salva connessione</button>
+			  <span id="connectionStatus" class="ms-2"></span>
+			</div>
+		  <hr>
+		  <div id="serialFields">
 		  <label for="nameSerial">Nome seriale</label>
 			<div class="input-group mb-3" style="width: 200px">
 			  <input type="text" class="form-control" placeholder="Nome seriale" aria-label="Recipient's username" aria-describedby="basic-addon2" id="nameSerial">
@@ -252,6 +279,7 @@
 				<button class="btn btn-primary btn-outline" type="button" onclick="SaveBaudrate()">Salva</button>
 			  </div>
 			</div>
+		  </div>
 		  <hr>
 		</div> 
 	</div>

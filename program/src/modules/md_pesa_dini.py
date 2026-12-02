@@ -14,7 +14,7 @@ import lb_config
 import lb_tool
 import lb_utility
 import lb_log
-import serial
+import lb_connection
 import md_webservice
 from threading import Timer
 import re
@@ -32,7 +32,7 @@ def mainprg():
 
 	while lb_config.g_enabled:
 		pesata_continua()
-		if lb_config.nome_seriale and not os.path.exists(lb_config.nome_seriale):
+		if not lb_connection.ensure_ready():
 			lb_config.read_seriale = ""
 			time.sleep(1)
 			continue
@@ -212,53 +212,65 @@ def UniteMeasure(weight: Union[float, int]):
 #comando da mandare alla pesa
 def comando(cmd):
 	try:
+		# TCP non connesso: la riconnessione è gestita dal mainloop, evito di riempire il log
+		conn_type, _ = lb_connection.get_settings()
+		if conn_type == lb_connection.CONNECTION_TCP and not (lb_config.seriale and lb_config.seriale.is_open()):
+			return
 		command = (cmd + chr(13)+chr(10)).encode()
 		lb_config.seriale.write(command)
 	except Exception as e:
 		lb_log.error(e)
 
 def ver():
+	last_error = None
 	while True:
 		try:
-			if lb_config.nome_seriale:
-				if not os.path.exists(lb_config.nome_seriale):
-					lb_log.error(f"Porta seriale '{lb_config.nome_seriale}' non trovata")
-					time.sleep(1)
-					continue
-				baudrate = lb_config.setup["settings_machine"].get("baudrate", 9600)
-				lb_config.seriale = serial.Serial(lb_config.nome_seriale, baudrate, timeout=lb_config.timeRead)
-				comando("VER")
-				lb_config.read_seriale = lb_config.seriale.readline().decode().replace("\r\n", "")
-				values = lb_config.read_seriale.split(",")
-				if len(values) >= 3:
-					lb_config.diagnostic["firmware"] = values[1]
-					lb_config.diagnostic["model_name"] = values[2]
-				comando("SN")
-				lb_config.read_seriale = lb_config.seriale.readline().decode().replace("\r\n", "")
-				lb_config.diagnostic["serial_number"] = int(lb_config.read_seriale[3:].lstrip())
-				pascode = lb_tool.CreatePascode(lb_config.diagnostic["serial_number"])
-				userAdmin = {
-					"username": "admin",
-					"password": lb_tool.HashPassword(pascode),
-					"descrizione": "Admin",
-					"seclev": 5
-				}
-				comando("DINT2710")
-				comando("DISP00" + str(lb_config.hostname) + " " + str(lb_config.host))
-				if lb_config.diagnostic["firmware"] and lb_config.diagnostic["model_name"] and lb_config.diagnostic["serial_number"]:
-					lb_config.diagnostic["status"] = "Pesa collegata"
-					lb_config.weigher_on = True
-					lb_config.db_users.insert(0, userAdmin)
-					lb_log.info("SUPERUSER: " + lb_config.db_users[0]["username"])
-					lb_log.info("PASCODE: " + pascode)
-					lb_log.info("INFOSTART: " + "Accensione con successo")
-					lb_log.info("FIRMWARE: " + lb_config.diagnostic["firmware"]) 
-					lb_log.info("MODELNAME: " + lb_config.diagnostic["model_name"])
-					lb_log.info("SERIALNUMBER: " + str(lb_config.diagnostic["serial_number"]))
-					break
+			if not lb_connection.is_configured():
+				time.sleep(1)
+				continue
+			conn_type, _ = lb_connection.get_settings()
+			if conn_type == lb_connection.CONNECTION_SERIAL and not os.path.exists(lb_config.nome_seriale):
+				lb_log.error(f"Porta seriale '{lb_config.nome_seriale}' non trovata")
+				time.sleep(1)
+				continue
+			conn = lb_connection.open_from_setup()
+			lb_log.info("Connessione pesa: " + conn.describe())
+			comando("VER")
+			lb_config.read_seriale = lb_config.seriale.readline().decode().replace("\r\n", "")
+			values = lb_config.read_seriale.split(",")
+			if len(values) >= 3:
+				lb_config.diagnostic["firmware"] = values[1]
+				lb_config.diagnostic["model_name"] = values[2]
+			comando("SN")
+			lb_config.read_seriale = lb_config.seriale.readline().decode().replace("\r\n", "")
+			lb_config.diagnostic["serial_number"] = int(lb_config.read_seriale[3:].lstrip())
+			pascode = lb_tool.CreatePascode(lb_config.diagnostic["serial_number"])
+			userAdmin = {
+				"username": "admin",
+				"password": lb_tool.HashPassword(pascode),
+				"descrizione": "Admin",
+				"seclev": 5
+			}
+			comando("DINT2710")
+			comando("DISP00" + str(lb_config.hostname) + " " + str(lb_config.host))
+			if lb_config.diagnostic["firmware"] and lb_config.diagnostic["model_name"] and lb_config.diagnostic["serial_number"]:
+				lb_config.diagnostic["status"] = "Pesa collegata"
+				lb_config.weigher_on = True
+				lb_config.db_users.insert(0, userAdmin)
+				lb_log.info("SUPERUSER: " + lb_config.db_users[0]["username"])
+				lb_log.info("PASCODE: " + pascode)
+				lb_log.info("INFOSTART: " + "Accensione con successo")
+				lb_log.info("FIRMWARE: " + lb_config.diagnostic["firmware"]) 
+				lb_log.info("MODELNAME: " + lb_config.diagnostic["model_name"])
+				lb_log.info("SERIALNUMBER: " + str(lb_config.diagnostic["serial_number"]))
+				break
 		except Exception as e:
-			lb_log.error(e)
-						
+			# evito di riempire il log con lo stesso errore ad ogni tentativo
+			if str(e) != last_error:
+				lb_log.error(e)
+				last_error = str(e)
+			time.sleep(1)
+
 
 #se c'è almeno una connessione socket mando il comando di lettura alla pesa
 def pesata_continua():

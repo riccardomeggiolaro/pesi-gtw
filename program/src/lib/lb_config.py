@@ -174,6 +174,9 @@ def initialize():
 	db_tokens = lb_tool.Load(path_tokens)
 	db_pesate = lb_tool.Load(path_pesate)
 	setup = lb_tool.Load(path_setup)
+	# default per setup.json creati prima del supporto TCP
+	setup["settings_machine"].setdefault("connection_type", "serial")
+	setup["settings_machine"].setdefault("tcp", {"ip": "", "port": 0, "timeout": 1})
 	nome_seriale = setup["settings_machine"]["name_serial"]
 	pesata = list()
 	g_vers = "0.0004"

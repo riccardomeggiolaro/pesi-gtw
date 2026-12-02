@@ -145,7 +145,7 @@ if __name__ == "__main__":
 	lb_config.g_workpath = x_workpath + "/"
 	lb_config.g_dbpath = lb_config.g_workpath + "db/"
 	lb_config.hostname, lb_config.host = Ip()
-	if lb_config.nome_seriale:
+	if lb_config.setup["settings_machine"].get("connection_type", "serial") == "serial" and lb_config.nome_seriale:
 		os.system("chmod 777 " + lb_config.nome_seriale)
 	print("IP: " + lb_config.hostname)
 	
